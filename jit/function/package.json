@@ -1,0 +1,13 @@
+{
+  "name": "ciam-jit-password-migration",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OnPasswordSubmit custom authentication extension for Entra External ID (just-in-time password migration)",
+  "type": "module",
+  "main": "src/functions/*.js",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@azure/functions": "4.17.1",
+    "jose": "6.3.1"
+  }
+}

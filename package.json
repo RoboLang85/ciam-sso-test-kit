@@ -1,0 +1,45 @@
+{
+  "name": "sso-test-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dummy OIDC + SAML relying party for validating CIAM tenants (Entra External ID, Okta). Synthetic test data only.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "start:entra": "node --env-file=.env.entra src/server.js",
+    "start:okta": "node --env-file=.env.okta src/server.js",
+    "mock:oidc": "node devtools/mock-oidc-idp.js",
+    "mock:saml": "node devtools/mock-saml-idp.js",
+    "test:e2e": "node devtools/e2e.js",
+    "setup:entra": "node setup/entra-setup.js",
+    "setup:okta": "node setup/okta-setup.js",
+    "test:setup": "node devtools/setup-test.js",
+    "make-cert": "node setup/make-cert.js",
+    "new-secret": "node setup/new-secret.js",
+    "claim-diff": "node tools/claim-diff.js",
+    "dev-keys": "node devtools/gen-dev-keys.js",
+    "test:tools": "node devtools/tools-test.js",
+    "okta-export": "node tools/okta-export.js",
+    "schema-to-attributes": "node tools/schema-to-attributes.js",
+    "range-to-cidr": "node tools/range-to-cidr.js",
+    "test:users": "node devtools/users-test.js",
+    "gen-users": "node tools/gen-synthetic-users.js",
+    "load-users": "node tools/load-users.js",
+    "test:jit": "node devtools/jit-test.js"
+  },
+  "dependencies": {
+    "@node-saml/node-saml": "5.2.0",
+    "express": "5.3.0",
+    "express-session": "1.19.0",
+    "helmet": "9.0.0",
+    "jose": "6.3.1",
+    "openid-client": "6.9.1"
+  },
+  "devDependencies": {
+    "oidc-provider": "9.16.1",
+    "samlify": "2.15.1"
+  }
+}

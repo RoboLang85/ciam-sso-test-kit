@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --accent: #0b57d0; --ok: #1e7e34; --bad: #b3261e; --warn: #8a5a00; --bg: #fff; --tint: #f5f5f7; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --muted: #a1a1a6; --line: #3a3a3c; --accent: #8ab4f8; --ok: #81c995; --bad: #f28b82; --warn: #fdd663; --bg: #1c1c1e; --tint: #2c2c2e; } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 980px; padding: 24px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: var(--fg); background: var(--bg); }
+h1 { font-size: 22px; margin: 0; } h2 { font-size: 17px; margin: 0 0 12px; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 16px; }
+section { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+.muted { color: var(--muted); font-size: 13px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; } form { margin: 8px 0; }
+.btn { display: inline-block; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; text-decoration: none; font: inherit; cursor: pointer; }
+.btn.alt { background: transparent; color: var(--accent); }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; table-layout: fixed; }
+caption { text-align: left; font-weight: 600; padding: 4px 0; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--line); word-break: break-all; }
+th { width: 32%; font-weight: 600; background: var(--tint); }
+code, pre { font: 12.5px/1.45 ui-monospace, Consolas, monospace; } pre { white-space: pre-wrap; word-break: break-all; background: var(--tint); padding: 8px; border-radius: 6px; }
+.flash { padding: 10px 12px; border-radius: 6px; margin: 8px 0; border: 1px solid var(--line); }
+.flash.ok { border-color: var(--ok); } .flash.bad { border-color: var(--bad); } .flash.warn { border-color: var(--warn); }
+.checks { list-style: none; padding: 0; font-size: 13px; } .checks .ok { color: var(--ok); } .checks .bad { color: var(--bad); }
+footer { margin-top: 24px; }

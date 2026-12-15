@@ -1,0 +1,17 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "AzureWebJobsStorage": "",
+    "TENANT_ID": "<external tenant id>",
+    "TENANT_SUBDOMAIN": "<subdomain, the part before .ciamlogin.com>",
+    "EXTENSION_APP_ID": "<appId of the JIT extension app registration>",
+    "DECRYPT_KEY_PEM": "@Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/jit-decrypt-key)",
+    "LEGACY_MODE": "mock-hashes",
+    "MOCK_LEGACY_USERS": "@Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/jit-mock-legacy-users)",
+    "LEGACY_AUTHN_URL": "https://<okta-org>/api/v1/authn",
+    "LEGACY_TIMEOUT_MS": "1500",
+    "STRICT_USERNAME_MATCH": "true",
+    "MIN_PASSWORD_POLICY": "on"
+  }
+}

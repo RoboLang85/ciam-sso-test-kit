@@ -1,0 +1,17 @@
+node_modules
+devtools
+.env*
+!.env.example
+*.key
+*.pem
+*.crt
+.git
+certs
+setup
+*.bak
+tools
+*.cmd
+evidence
+01-okta-export
+02-mapping
+jit
