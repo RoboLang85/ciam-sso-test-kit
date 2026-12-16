@@ -74,14 +74,14 @@ export function requireHttps(name, u) {
 // JSON HTTP client with retry for throttling (429/503) and, when asked, for directory replication lag (404).
 export function httpClient({ base, authHeaders = async () => ({}), fetchImpl = fetch, dryRun = false, label = 'api' }) {
   requireHttps(`${label} base URL`, base);
-  async function call(method, path, body, { retry404 = 0, accept = 'application/json', allowStatus = [] } = {}) {
+  async function call(method, path, body, { retry404 = 0, accept = 'application/json', allowStatus = [], headers: extra = {} } = {}) {
     const url = path.startsWith('http') ? path : base.replace(/\/$/, '') + path;
     if (dryRun && method !== 'GET') {
       log.plan(`${method} ${path}${body ? ' ' + summarize(body) : ''}`);
       return { status: 0, data: null, dry: true };
     }
     for (let attempt = 0; ; attempt++) {
-      const headers = { accept, ...(await authHeaders(method, url)) };
+      const headers = { accept, ...extra, ...(await authHeaders(method, url)) };
       if (body !== undefined) headers['content-type'] = 'application/json';
       const res = await fetchImpl(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error' });
       const text = await res.text();

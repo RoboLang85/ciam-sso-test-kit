@@ -15,7 +15,7 @@ Tooling and runbooks for proving that a Microsoft Entra External ID tenant can r
 | [docs/runbook.md](docs/runbook.md) | Mirror Okta configuration into Entra External ID: 13 walkthroughs (W1-W13), format cheat sheet, parity test |
 | [jit/README.md](jit/README.md) | Deploy and test just-in-time password migration |
 
-All tests run offline against local mocks: `.\run-tests.cmd` (Windows) or `npm ci` then `npm run test:e2e`, `npm run test:setup`, `npm run test:tools`, `npm run test:users`, `npm run test:jit`, `npm run test:jit-setup`. CI runs them all on Windows (through the `.cmd` launchers) and Linux, Node 22 and 26. Nothing here has been run against a production tenant; confidence tags in the docs (`[Certain / Low Risk]` ... `[Speculative / High Risk]`) mark what is unverified.
+All tests run offline against local mocks: `.\run-tests.cmd` (Windows) or `npm ci` then `npm run test:e2e`, `npm run test:setup`, `npm run test:tools`, `npm run test:users`, `npm run test:jit`, `npm run test:jit-setup`, `npm run test:planner`. CI runs them all on Windows (through the `.cmd` launchers) and Linux, Node 22 and 26. Nothing here has been run against a production tenant; confidence tags in the docs (`[Certain / Low Risk]` ... `[Speculative / High Risk]`) mark what is unverified.
 
 ## Build the Windows package from this repo
 
@@ -87,6 +87,7 @@ The home page lists the redirect URI, post-logout URI, SAML ACS URL and SP entit
 | `gen-synthetic-users.cmd [--count 120] [--mailbox qa@corp.example]` | Runbook W13: synthetic users in Okta export shape (no secrets) |
 | `load-users.cmd --tenant-id <id> --input <file> [--dry-run]` | Runbook W13: Graph `$batch` load, reconciliation log, `--teardown --yes` |
 | `setup-jit.cmd --tenant-id <id> --function-host <host> --app-ids <ids>` | Runbook W13 step 4: register the just-in-time extension app, certificate, Graph grant, custom extension and listener (`--dry-run`, `--teardown --yes`) |
+| `planner-import.cmd --plan-id <id> --csv <file>` | Load an implementation/test plan into Microsoft Planner (buckets, dates, priorities, notes, checklists) |
 | `jit-build-zip.cmd`, `jit-mock-users.cmd`, `jit-mock-legacy.cmd` | Runbook W13 step 4: just-in-time password migration Function and mock legacy IdP (see `jit\README.md`) |
 
 The launchers use `tools\node\node.exe` when present, otherwise an installed Node.js 22.12+ (`node-v26.15.0-x64.msi`).
@@ -117,7 +118,7 @@ Remove-Item Env:ENTRA_ACCESS_TOKEN, Env:OKTA_API_TOKEN   # when done
 ## Smoke test without a tenant
 
 ```powershell
-.\run-tests.cmd   # 23 end-to-end + 33 setup-script + 16 runbook-tool + 21 user-load + 24 just-in-time + 16 just-in-time setup checks; test keys are created automatically
+.\run-tests.cmd   # 23 end-to-end + 33 setup-script + 16 runbook-tool + 21 user-load + 24 just-in-time + 16 just-in-time setup + 10 Planner import checks; test keys are created automatically
 ```
 
 ## Container
@@ -139,6 +140,21 @@ Mount certificate files (SAML IdP certificate, private_key_jwt key) read-only an
 - In-memory session store and request-ID cache: single instance only, state is lost on restart.
 - Dependencies are pinned to exact versions in `package-lock.json`; run `npm audit` before each use.
 - Never put `.env.*`, `certs\\` or `setup\\state\\` on a file share, email or a USB stick: they hold client secrets and private keys.
+
+## Import a plan into Microsoft Planner
+
+Planner has no import feature, so `planner-import.cmd` creates the plan contents through Microsoft Graph. CSV columns: `Bucket, Title, Start, Due, Priority, AssignedTo, Description, Checklist`. Dates are `YYYY-MM-DD`, priority is `Urgent|Important|Medium|Low`, assignees are emails separated by `;`, and checklist items are separated by ` | ` (20 at most, 100 characters each).
+
+```powershell
+# 1. Create an empty plan in Planner; copy its ID from the URL.
+# 2. Token: Graph Explorer (signed in as you) > consent Tasks.ReadWrite (+ User.ReadBasic.All for assignees) > Access token
+$t = Read-Host "Graph token" -AsSecureString; $env:PLANNER_TOKEN = [Net.NetworkCredential]::new("", $t).Password
+.\planner-import.cmd --plan-id <planId> --csv <tasks.csv> --dry-run
+.\planner-import.cmd --plan-id <planId> --csv <tasks.csv>
+Remove-Item Env:PLANNER_TOKEN
+```
+
+The whole file is validated before anything is written. Reruns skip titles already in the plan. Missing buckets are created in CSV order.
 
 ## License
 

@@ -30,7 +30,9 @@
     "load-users": "node tools/load-users.js",
     "test:jit": "node devtools/jit-test.js",
     "test:jit-setup": "node devtools/jit-setup-test.js",
-    "setup:jit": "node setup/jit-setup.js"
+    "setup:jit": "node setup/jit-setup.js",
+    "test:planner": "node devtools/planner-test.js",
+    "planner-import": "node tools/planner-import.js"
   },
   "dependencies": {
     "@node-saml/node-saml": "5.2.0",
