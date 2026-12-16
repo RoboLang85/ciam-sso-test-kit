@@ -41,5 +41,6 @@
   "devDependencies": {
     "oidc-provider": "9.16.1",
     "samlify": "2.15.1"
-  }
+  },
+  "license": "MIT"
 }

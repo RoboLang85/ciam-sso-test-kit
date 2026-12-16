@@ -136,3 +136,7 @@ Mount certificate files (SAML IdP certificate, private_key_jwt key) read-only an
 - In-memory session store and request-ID cache: single instance only, state is lost on restart.
 - Dependencies are pinned to exact versions in `package-lock.json`; run `npm audit` before each use.
 - Never put `.env.*`, `certs\\` or `setup\\state\\` on a file share, email or a USB stick: they hold client secrets and private keys.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Provided as-is: test tooling for non-production tenants with synthetic users only.
