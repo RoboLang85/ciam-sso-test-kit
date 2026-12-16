@@ -15,7 +15,7 @@ Tooling and runbooks for proving that a Microsoft Entra External ID tenant can r
 | [docs/runbook.md](docs/runbook.md) | Mirror Okta configuration into Entra External ID: 13 walkthroughs (W1-W13), format cheat sheet, parity test |
 | [jit/README.md](jit/README.md) | Deploy and test just-in-time password migration |
 
-All tests run offline against local mocks: `.\run-tests.cmd` (Windows) or `npm ci` then `npm run test:e2e`, `npm run test:setup`, `npm run test:tools`, `npm run test:users`, `npm run test:jit`. Nothing here has been run against a production tenant; confidence tags in the docs (`[Certain / Low Risk]` ... `[Speculative / High Risk]`) mark what is unverified.
+All tests run offline against local mocks: `.\run-tests.cmd` (Windows) or `npm ci` then `npm run test:e2e`, `npm run test:setup`, `npm run test:tools`, `npm run test:users`, `npm run test:jit`, `npm run test:jit-setup`. CI runs them all on Windows (through the `.cmd` launchers) and Linux, Node 22 and 26. Nothing here has been run against a production tenant; confidence tags in the docs (`[Certain / Low Risk]` ... `[Speculative / High Risk]`) mark what is unverified.
 
 ## Build the Windows package from this repo
 
@@ -86,6 +86,7 @@ The home page lists the redirect URI, post-logout URI, SAML ACS URL and SP entit
 | `range-to-cidr.cmd <network-zones.ndjson> [out]` | Runbook W5: Okta zones -> Entra IP named locations |
 | `gen-synthetic-users.cmd [--count 120] [--mailbox qa@corp.example]` | Runbook W13: synthetic users in Okta export shape (no secrets) |
 | `load-users.cmd --tenant-id <id> --input <file> [--dry-run]` | Runbook W13: Graph `$batch` load, reconciliation log, `--teardown --yes` |
+| `setup-jit.cmd --tenant-id <id> --function-host <host> --app-ids <ids>` | Runbook W13 step 4: register the just-in-time extension app, certificate, Graph grant, custom extension and listener (`--dry-run`, `--teardown --yes`) |
 | `jit-build-zip.cmd`, `jit-mock-users.cmd`, `jit-mock-legacy.cmd` | Runbook W13 step 4: just-in-time password migration Function and mock legacy IdP (see `jit\README.md`) |
 
 The launchers use `tools\node\node.exe` when present, otherwise an installed Node.js 22.12+ (`node-v26.15.0-x64.msi`).
@@ -116,7 +117,7 @@ Remove-Item Env:ENTRA_ACCESS_TOKEN, Env:OKTA_API_TOKEN   # when done
 ## Smoke test without a tenant
 
 ```powershell
-.\run-tests.cmd   # 23 end-to-end + 33 setup-script + 16 runbook-tool + 21 user-load + 24 just-in-time checks; test keys are created automatically
+.\run-tests.cmd   # 23 end-to-end + 33 setup-script + 16 runbook-tool + 21 user-load + 24 just-in-time + 16 just-in-time setup checks; test keys are created automatically
 ```
 
 ## Container

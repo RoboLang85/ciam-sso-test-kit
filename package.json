@@ -28,7 +28,9 @@
     "test:users": "node devtools/users-test.js",
     "gen-users": "node tools/gen-synthetic-users.js",
     "load-users": "node tools/load-users.js",
-    "test:jit": "node devtools/jit-test.js"
+    "test:jit": "node devtools/jit-test.js",
+    "test:jit-setup": "node devtools/jit-setup-test.js",
+    "setup:jit": "node setup/jit-setup.js"
   },
   "dependencies": {
     "@node-saml/node-saml": "5.2.0",

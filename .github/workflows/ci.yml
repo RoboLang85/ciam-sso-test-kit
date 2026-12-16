@@ -76,7 +76,9 @@ jobs:
           Set-Content -Path .env.ci -Value "BASE_URL=http://localhost:3999" -Encoding unicode
           node tools\check-env.js .env.ci 2>$null
           if ($LASTEXITCODE -eq 0) { throw "check-env.js accepted a UTF-16 env file" }
+          & .\setup-jit.cmd --help | Out-Null
           Write-Host "Launcher smoke checks passed"
+          exit 0   # the UTF-16 check above leaves a non-zero $LASTEXITCODE on purpose
 
       - name: Test suites (Linux)
         if: runner.os == 'Linux'
@@ -86,3 +88,4 @@ jobs:
           npm run test:tools
           npm run test:users
           npm run test:jit
+          npm run test:jit-setup

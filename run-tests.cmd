@@ -1,5 +1,5 @@
 @echo off
-rem Offline self-test: mock IdPs and mock admin APIs on ports 3000-3002, 4000, 4100, 4200, 4300, 4400, 4500, 4600.
+rem Offline self-test: mock IdPs and mock admin APIs on ports 3000-3002, 4000, 4100, 4200, 4300, 4400, 4500, 4600, 4700.
 rem Touches no tenant. Run once after copying the app to a new laptop.
 setlocal
 cd /d "%~dp0"
@@ -15,9 +15,11 @@ set "TOOLS=%errorlevel%"
 set "USERS=%errorlevel%"
 "%NODE%" devtools\jit-test.js
 set "JIT=%errorlevel%"
-if not "%E2E%%SETUP%%TOOLS%%USERS%%JIT%"=="00000" (
+"%NODE%" devtools\jit-setup-test.js
+set "JITSETUP=%errorlevel%"
+if not "%E2E%%SETUP%%TOOLS%%USERS%%JIT%%JITSETUP%"=="000000" (
   echo.
-  echo SELF-TEST FAILED. Check that ports 3000-3002 and 4000-4601 are free, then see Troubleshooting.
+  echo SELF-TEST FAILED. Check that ports 3000-3002 and 4000-4700 are free, then see Troubleshooting.
   exit /b 1
 )
 echo.
