@@ -70,7 +70,7 @@ Neither tenant ever connects to the laptop: sign-in travels as browser redirects
 | In-memory sessions and request-ID cache | \[Certain / Low Risk\] | One instance only; restart clears state |
 | Container image not built in this environment | \[Likely / Low Risk\] | First `docker build` on a workstation; pin the base image by digest |
 | Bundled node.exe runs from a user-writable folder (C:\\sso) on a managed laptop | \[Likely / Moderate Risk\] | Signed by OpenJS Foundation and verified before packaging. If AppLocker, WDAC or EDR blocks it, install node-v26.15.0-x64.msi through the software catalog; the launchers then use the installed Node |
-| Windows launchers (.cmd) not yet run on a Windows host | \[Likely / Low Risk\] | App and scripts tested on Node 22 and 26 (117 automated checks). Run run-tests.cmd first on the laptop; if a launcher misbehaves, call tools\\node\\node.exe with the script directly |
+| Windows launchers (.cmd) proven on GitHub-hosted Windows runners, not yet on the managed test laptop | \[Likely / Low Risk\] | CI runs all 143 checks through run-tests.cmd on Windows and Linux, Node 22 and 26. Run run-tests.cmd first on the laptop; if a launcher misbehaves, call tools\\node\\node.exe with the script directly |
 
 Compliance: the app holds no customer information, so the FTC Safeguards Rule does not reach it while only synthetic users exist. Keep the code in a repository with change review (SOC 2 CC8.1). Store exported claims and logs under `evidence/` in the evidence store as parity evidence (SOC 2 CC7.2).
 
@@ -80,7 +80,7 @@ Build once, prove it against the bundled mock identity providers, then point eac
 
 ### Prerequisites
 
-- A Windows 10 or 11 laptop with PowerShell and a browser; ports 3000 and 3001 free (3000–3002 and 4000–4601 for the self-test). Nothing to install: the package carries Node.js 26.15.0, and OpenSSL is not needed. Azure CLI only for the Entra delegated option.
+- A Windows 10 or 11 laptop with PowerShell and a browser; ports 3000 and 3001 free (3000–3002 and 4000–4800 for the self-test). Nothing to install: the package carries Node.js 26.15.0, and OpenSSL is not needed. Azure CLI only for the Entra delegated option.
 - Entra: Application Administrator and External ID User Flow Administrator in the external tenant; a sign-up/sign-in user flow (W2).
 - Okta: an admin role that can create app integrations and edit the authorization server (Super Admin or App Admin + API Access Management admin).
 - Synthetic test users only (runbook W13 personas). Never a real customer account.
@@ -88,7 +88,7 @@ Build once, prove it against the bundled mock identity providers, then point eac
 ### Steps
 
 1. Extract `sso-test-app-windows.zip` to a short path such as `C:\sso` and open PowerShell in `C:\sso\sso-test-app`.
-2. Self-test without a tenant: `.\run-tests.cmd`. Expect `SELF-TEST PASSED` (23 + 33 + 16 + 21 + 24 checks).
+2. Self-test without a tenant: `.\run-tests.cmd`. Expect `SELF-TEST PASSED` (143 checks in 7 suites).
 3. Create the env files, unless the setup scripts will write them: `Copy-Item .env.entra.example .env.entra` and `Copy-Item .env.okta.example .env.okta`. Edit with `notepad .env.entra`.
 4. In each file set `SESSION_SECRET` to the output of `.\new-secret.cmd` (a different value per copy).
 5. Register the app with the setup scripts (next section), or by hand with walkthroughs A1–B2.
