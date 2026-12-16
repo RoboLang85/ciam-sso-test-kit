@@ -16,3 +16,4 @@ setup/state/
 jit/dist/
 jit/function/local.settings.json
 tools/node/
+jit/infra/*.local.bicepparam

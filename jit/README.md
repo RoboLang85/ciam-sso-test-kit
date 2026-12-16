@@ -26,16 +26,28 @@ Open questions [Speculative / Moderate Risk]:
 
 ## Pilot demo, step by step (PowerShell in `C:\sso\sso-test-app`)
 
-Prerequisites: Azure CLI, a resource group, a Key Vault, and a Function App (Linux, Node 22, consumption or Flex) with a system-assigned managed identity that has **Key Vault Secrets User** on the vault.
+Prerequisites: Azure CLI (with Bicep: `az bicep install`), an Azure subscription and a resource group. The Azure subscription's tenant can be your workforce tenant; the function only answers calls from the external tenant named in its settings.
 
+0. **Azure resources (Bicep).** Fill in a copy of `jit\infra\main.bicepparam`, setting `vaultOperatorPrincipalId` to the output of `az ad signed-in-user show --query id -o tsv`. Then run `az deployment group create -g <rg> -f jit\infra\main.bicep -p <your copy>.bicepparam`. Note the outputs `functionAppName`, `functionHost` and `keyVaultName`. The template creates:
+
+    | Resource | Configuration |
+    | --- | --- |
+    | Function App | Flex Consumption, Node 22, HTTPS only, TLS 1.2, FTP and basic-auth publishing off |
+    | Managed identity | System-assigned, used for storage, Key Vault references and deployment |
+    | Storage account | No shared keys, no public blobs |
+    | Key Vault | RBAC, soft delete, purge protection by default |
+    | Observability | Application Insights on a Log Analytics workspace (90-day retention) |
+    | Role assignments | Storage data roles and Key Vault Secrets User for the function; Key Vault Secrets Officer for you |
+
+    No secret is in the template. The template compiles and lints clean (Bicep 0.50) but has not been deployed yet \[Likely / Moderate Risk\].
 1. **Users.** `.\gen-synthetic-users.cmd`, then `.\load-users.cmd --tenant-id <id> --input 02-mapping\w13-synthetic-users.ndjson --jit-count 5`. This flags 5 users `toBeMigrated` and writes their legacy passwords to `certs\synthetic-credentials-<tenant>.csv`.
-2. **Mock legacy users (hashes only).** Run `.\jit-mock-users.cmd certs\synthetic-credentials-<tenant>.csv --expired <one email>`, then `az keyvault secret set --vault-name <vault> --name jit-mock-legacy-users --file certs\jit-mock-legacy-users.json`.
-3. **Encryption certificate.** Run `.\make-cert.cmd jit-encryption --cn JitMigration --usage encrypt --days 365`, then `az keyvault secret set --vault-name <vault> --name jit-decrypt-key --file certs\jit-encryption.key`.
-4. **App settings.** Set them from `jit\function\local.settings.json.example`: `TENANT_ID`, `TENANT_SUBDOMAIN`, `EXTENSION_APP_ID` (step 7), `LEGACY_MODE=mock-hashes`, and `DECRYPT_KEY_PEM` / `MOCK_LEGACY_USERS` as `@Microsoft.KeyVault(SecretUri=...)` references.
-5. **Deploy.**
-    - Run `.\jit-build-zip.cmd`, then `az functionapp deployment source config-zip -g <rg> -n <app> --src jit\dist\jit-function.zip`.
-    - Get the key: `az functionapp function keys list -g <rg> -n <app> --function-name onPasswordSubmit`.
-    - The target URL is `https://<app>.azurewebsites.net/api/onPasswordSubmit?code=<key>`.
+2. **Mock legacy users (hashes only).** Run `.\jit-mock-users.cmd certs\synthetic-credentials-<tenant>.csv --expired <one email>`, then `az keyvault secret set --vault-name <keyVaultName> --name jit-mock-legacy-users --file certs\jit-mock-legacy-users.json`.
+3. **Encryption certificate.** Run `.\make-cert.cmd jit-encryption --cn JitMigration --usage encrypt --days 365`, then `az keyvault secret set --vault-name <keyVaultName> --name jit-decrypt-key --file certs\jit-encryption.key`.
+4. **App settings.** Bicep has already set them, with `DECRYPT_KEY_PEM` and `MOCK_LEGACY_USERS` as Key Vault references. Only `EXTENSION_APP_ID` is filled in later (step 7). For a local run, copy `jit\function\local.settings.json.example`.
+5. **Deploy the code.**
+    - Run `.\jit-build-zip.cmd`, then `az functionapp deployment source config-zip -g <rg> -n <functionAppName> --src jit\dist\jit-function.zip`.
+    - Get the key: `az functionapp function keys list -g <rg> -n <functionAppName> --function-name onPasswordSubmit`.
+    - The target URL is `https://<functionHost>/api/onPasswordSubmit?code=<key>`. `setup-jit.cmd` builds it for you.
 6. **Local smoke test (optional).** `.\jit-mock-legacy.cmd certs\synthetic-credentials-<tenant>.csv` runs the Okta `/api/v1/authn` emulation on 127.0.0.1:4600 for `LEGACY_MODE=okta-authn` tests on the laptop.
 7. **Graph objects.** Run `.\setup-jit.cmd`. It creates the extension app registration (identifier URI `api://<function host>/<appId>`) and attaches the encryption certificate (`usage: Encrypt`, with `keyId` = `tokenEncryptionKeyId`). It grants Graph `CustomAuthenticationExtension.Receive.Payload` with admin consent, then creates the OnPasswordSubmit custom extension (2000 ms timeout, 1 retry) and a listener scoped to the pilot apps. The extension and listener are **beta** endpoints.
 
@@ -48,7 +60,7 @@ Prerequisites: Azure CLI, a resource group, a Key Vault, and a Function App (Lin
     ```
 
     - It needs Graph `Application.ReadWrite.All`, `AppRoleAssignment.ReadWrite.All`, `CustomAuthenticationExtension.ReadWrite.All` and `EventListener.ReadWrite.All`. A delegated token instead needs the Application Administrator and Authentication Extensibility Administrator roles.
-    - It prints the `EXTENSION_APP_ID` to set on the Function App. Reruns update in place. `--teardown --yes` removes all three objects.
+    - It prints the `EXTENSION_APP_ID`. Set it with `az functionapp config appsettings set -g <rg> -n <functionAppName> --settings EXTENSION_APP_ID=<appId>`, or redeploy the Bicep with `extensionAppId` filled in. Reruns update in place. `--teardown --yes` removes all three objects.
     - Microsoft documents `migrationPropertyId` only as "the extension attribute ID". The script sends the extension property's object ID. If the listener is rejected or never fires, rerun with `--migration-property name` \[Speculative / Moderate Risk\].
     - The function key goes only into the extension's `targetUrl`. It is never printed or logged.
 8. **Delete local copies.** Remove `certs\jit-encryption.key` and `certs\jit-mock-legacy-users.json` once they are in Key Vault.
@@ -56,7 +68,7 @@ Prerequisites: Azure CLI, a resource group, a Key Vault, and a Function App (Lin
 
 ## Teardown (G5)
 
-Delete the listener, the extension, the extension app registration, the Function App, the two Key Vault secrets, `certs\jit-*` and the credentials file. Unmigrated users then follow the forced-reset path (runbook W13 step 7).
+Run `.\setup-jit.cmd --tenant-id <id> --teardown --yes`, then `az group delete -n <rg>` (Key Vault stays soft-deleted for 90 days). Delete `certs\jit-*` and the credentials file. Unmigrated users then follow the forced-reset path (runbook W13 step 7).
 
 ## Sources
 

@@ -80,6 +80,13 @@ jobs:
           Write-Host "Launcher smoke checks passed"
           exit 0   # the UTF-16 check above leaves a non-zero $LASTEXITCODE on purpose
 
+      - name: Bicep build and lint (Linux)
+        if: runner.os == 'Linux' && matrix.node == '22'
+        run: |
+          az bicep install
+          az bicep build --file jit/infra/main.bicep --stdout > /dev/null
+          az bicep lint --file jit/infra/main.bicep
+
       - name: Test suites (Linux)
         if: runner.os == 'Linux'
         run: |
