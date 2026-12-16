@@ -96,3 +96,46 @@ jobs:
           npm run test:users
           npm run test:jit
           npm run test:jit-setup
+
+  container:
+    name: Docker image (build + smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js (for the mock IdP)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build image
+        run: docker build -t sso-test-app:ci .
+
+      - name: Image runs as a non-root user and carries no dev tools or secrets
+        run: |
+          test "$(docker run --rm sso-test-app:ci id -u)" != "0"
+          docker run --rm sso-test-app:ci sh -c 'test ! -d devtools && test ! -d setup && test ! -d node_modules/oidc-provider && ! ls .env* 2>/dev/null | grep -qv example'
+
+      - name: Container signs in against the mock IdP
+        run: |
+          npm ci --no-audit --no-fund
+          node devtools/gen-dev-keys.js
+          node devtools/mock-oidc-idp.js & sleep 3
+          docker run -d --name app --network host \
+            -e SESSION_SECRET=ci-session-secret-not-for-real-use-0123456789abcdef \
+            -e BASE_URL=http://localhost:3000 \
+            -e OIDC_DISCOVERY_URL=http://127.0.0.1:4000/.well-known/openid-configuration \
+            -e OIDC_ISSUER=http://localhost:4000 \
+            -e OIDC_CLIENT_ID=sso-test-secret \
+            -e OIDC_CLIENT_SECRET=mock-secret-not-for-real-use-0123456789 \
+            sso-test-app:ci
+          for i in $(seq 1 20); do curl -fsS http://localhost:3000/healthz && break; sleep 1; done
+          curl -fsS -o /dev/null -w "login redirect: %{http_code} %{redirect_url}\n" http://localhost:3000/oidc/login | tee /tmp/login.txt
+          grep -q "302 http://localhost:4000/" /tmp/login.txt
+          docker inspect --format '{{.State.Health.Status}}' app
+          docker logs app | tail -5
