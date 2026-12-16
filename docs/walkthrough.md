@@ -70,7 +70,7 @@ Neither tenant ever connects to the laptop: sign-in travels as browser redirects
 | In-memory sessions and request-ID cache | \[Certain / Low Risk\] | One instance only; restart clears state |
 | Container image not built in this environment | \[Likely / Low Risk\] | First `docker build` on a workstation; pin the base image by digest |
 | Bundled node.exe runs from a user-writable folder (C:\\sso) on a managed laptop | \[Likely / Moderate Risk\] | Signed by OpenJS Foundation and verified before packaging. If AppLocker, WDAC or EDR blocks it, install node-v26.15.0-x64.msi through the software catalog; the launchers then use the installed Node |
-| Windows launchers (.cmd) proven on GitHub-hosted Windows runners, not yet on the managed test laptop | \[Likely / Low Risk\] | CI runs all 143 checks through run-tests.cmd on Windows and Linux, Node 22 and 26. Run run-tests.cmd first on the laptop; if a launcher misbehaves, call tools\\node\\node.exe with the script directly |
+| Windows launchers (.cmd) proven on GitHub-hosted Windows runners, not yet on the managed test laptop | \[Likely / Low Risk\] | CI runs all 142 checks through run-tests.cmd on Windows and Linux, Node 22 and 26. Run run-tests.cmd first on the laptop; if a launcher misbehaves, call tools\\node\\node.exe with the script directly |
 
 Compliance: the app holds no customer information, so the FTC Safeguards Rule does not reach it while only synthetic users exist. Keep the code in a repository with change review (SOC 2 CC8.1). Store exported claims and logs under `evidence/` in the evidence store as parity evidence (SOC 2 CC7.2).
 
@@ -88,7 +88,7 @@ Build once, prove it against the bundled mock identity providers, then point eac
 ### Steps
 
 1. Extract `sso-test-app-windows.zip` to a short path such as `C:\sso` and open PowerShell in `C:\sso\sso-test-app`.
-2. Self-test without a tenant: `.\run-tests.cmd`. Expect `SELF-TEST PASSED` (143 checks in 7 suites).
+2. Self-test without a tenant: `.\run-tests.cmd`. Expect `SELF-TEST PASSED` (142 checks in 7 suites).
 3. Create the env files, unless the setup scripts will write them: `Copy-Item .env.entra.example .env.entra` and `Copy-Item .env.okta.example .env.okta`. Edit with `notepad .env.entra`.
 4. In each file set `SESSION_SECRET` to the output of `.\new-secret.cmd` (a different value per copy).
 5. Register the app with the setup scripts (next section), or by hand with walkthroughs A1–B2.

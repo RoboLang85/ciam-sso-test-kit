@@ -118,7 +118,7 @@ Remove-Item Env:ENTRA_ACCESS_TOKEN, Env:OKTA_API_TOKEN   # when done
 ## Smoke test without a tenant
 
 ```powershell
-.\run-tests.cmd   # 23 end-to-end + 33 setup-script + 16 runbook-tool + 21 user-load + 24 just-in-time + 16 just-in-time setup + 10 Planner import checks; test keys are created automatically
+.\run-tests.cmd   # 23 end-to-end + 33 setup-script + 16 runbook-tool + 21 user-load + 24 just-in-time + 16 just-in-time setup + 9 Planner import checks; test keys are created automatically
 ```
 
 ## Container
