@@ -1,0 +1,88 @@
+# Runs every offline test suite on Windows (through the .cmd launchers) and Linux, on Node 22 and 26.
+# No secrets, no tenant access: everything runs against local mocks.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node: ['22', '26']
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            jit/function/package-lock.json
+
+      - name: Install (app, pinned lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Install (JIT function, production only)
+        working-directory: jit/function
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Audit dependencies
+        run: |
+          npm audit --audit-level=high
+          npm audit --audit-level=high --prefix jit/function --omit=dev
+
+      - name: Self-test through the Windows launchers
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: run-tests.cmd
+
+      - name: Windows launcher smoke checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = (& .\new-secret.cmd | Out-String).Trim()
+          if ($s.Length -lt 60) { throw "new-secret.cmd output too short" }
+          & .\make-cert.cmd ci-smoke --usage encrypt --days 1
+          if (-not (Test-Path certs\ci-smoke.key) -or -not (Test-Path certs\ci-smoke.crt)) { throw "make-cert.cmd did not write the pair" }
+          $acl = (Get-Acl certs\ci-smoke.key).Access
+          if ($acl | Where-Object { $_.IdentityReference -match 'Users|Everyone|Authenticated' }) { throw "key file is readable by other users" }
+          & .\setup-entra.cmd --help | Out-Null
+          & .\setup-okta.cmd --help | Out-Null
+          & .\load-users.cmd --help | Out-Null
+          & .\gen-synthetic-users.cmd --count 60 --out 02-mapping\ci.ndjson
+          if ((Get-Content 02-mapping\ci.ndjson).Count -ne 60) { throw "gen-synthetic-users.cmd wrote the wrong count" }
+          Set-Content -Path .env.ci -Value "BASE_URL=http://localhost:3999" -Encoding unicode
+          node tools\check-env.js .env.ci 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "check-env.js accepted a UTF-16 env file" }
+          Write-Host "Launcher smoke checks passed"
+
+      - name: Test suites (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          npm run test:e2e
+          npm run test:setup
+          npm run test:tools
+          npm run test:users
+          npm run test:jit

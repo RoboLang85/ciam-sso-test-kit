@@ -1,5 +1,7 @@
 # CIAM SSO Test Kit: Okta Customer Identity to Entra External ID
 
+[![CI](https://github.com/RoboLang85/ciam-sso-test-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/RoboLang85/ciam-sso-test-kit/actions/workflows/ci.yml)
+
 Tooling and runbooks for proving that a Microsoft Entra External ID tenant can replace an Okta Customer Identity org, side by side, with synthetic users only:
 
 - **SSO test app** (this folder): a dummy OIDC + SAML relying party, run as one copy per tenant, that shows and exports exactly what each IdP sends.
