@@ -136,6 +136,6 @@ jobs:
             sso-test-app:ci
           for i in $(seq 1 20); do curl -fsS http://localhost:3000/healthz && break; sleep 1; done
           curl -fsS -o /dev/null -w "login redirect: %{http_code} %{redirect_url}\n" http://localhost:3000/oidc/login | tee /tmp/login.txt
-          grep -q "302 http://localhost:4000/" /tmp/login.txt
+          grep -qE "^login redirect: 30[23] http://(localhost|127\.0\.0\.1):4000/auth\?.*code_challenge=" /tmp/login.txt
           docker inspect --format '{{.State.Health.Status}}' app
           docker logs app | tail -5
