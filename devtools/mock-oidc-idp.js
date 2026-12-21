@@ -1,5 +1,5 @@
 // Local mock OpenID Provider for smoke-testing the app without a tenant. DEV ONLY.
-// Issuer http://localhost:4000. Two clients: client_secret_basic and private_key_jwt.
+// Issuer http://localhost:4000. Clients: client_secret_basic, private_key_jwt, and a public client (none).
 // Access tokens are JWTs for the resource api://sso-test-api with scope "app.read".
 import { readFileSync } from 'node:fs';
 import { createPublicKey } from 'node:crypto';
@@ -21,10 +21,15 @@ const provider = new Provider(issuer, {
   clients: [
     { client_id: 'sso-test-secret', client_secret: 'mock-secret-not-for-real-use-0123456789', token_endpoint_auth_method: 'client_secret_basic', ...shared },
     { client_id: 'sso-test-pkjwt', token_endpoint_auth_method: 'private_key_jwt', jwks: { keys: [clientJwk] }, ...shared },
+    // Public client (PKCE only, no credential): stands in for a mobile or desktop app registration.
+    { client_id: 'sso-test-public', token_endpoint_auth_method: 'none', ...shared },
     // Stands in for an Okta OAuth service app (client credentials, private_key_jwt, DPoP-bound tokens)
     { client_id: 'okta-setup-service', token_endpoint_auth_method: 'private_key_jwt', jwks: { keys: [clientJwk] }, grant_types: ['client_credentials'], response_types: [], redirect_uris: [], dpop_bound_access_tokens: true },
   ],
   pkce: { required: () => true },
+  // Entra and Okta issue a refresh token for offline_access without a consent prompt; oidc-provider would not by default.
+  issueRefreshToken: async (ctx, client) => client.grantTypeAllowed('refresh_token'),
+  rotateRefreshToken: () => true, // rotation on every use, as Okta does with rotation enabled
   features: {
     devInteractions: { enabled: true },
     clientCredentials: { enabled: true },

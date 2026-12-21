@@ -65,10 +65,12 @@ export async function initOidc() {
 export const serverMetadata = () => configuration.serverMetadata();
 
 // Step 1: build the authorization request and keep the one-time values in the server-side session.
-export async function startLogin(session, { forceReauth = false } = {}) {
+// stepUp adds OIDC_STEPUP_AUTH_PARAMS (Okta acr_values, Entra claims={"access_token":{"acrs":...}}) for V06.
+export async function startLogin(session, { forceReauth = false, stepUp = false } = {}) {
   const codeVerifier = client.randomPKCECodeVerifier();
   const params = {
     ...cfg.extraAuthParams,
+    ...(stepUp ? cfg.stepUpAuthParams : {}),
     redirect_uri: cfg.redirectUri,
     scope: cfg.scopes,
     code_challenge: await client.calculatePKCECodeChallenge(codeVerifier),
@@ -80,7 +82,7 @@ export async function startLogin(session, { forceReauth = false } = {}) {
     params.prompt = 'login';
     params.max_age = '0';
   }
-  session.oidcPending = { codeVerifier, state: params.state, nonce: params.nonce, forceReauth, startedAt: Date.now() };
+  session.oidcPending = { codeVerifier, state: params.state, nonce: params.nonce, forceReauth, stepUp, startedAt: Date.now() };
   return client.buildAuthorizationUrl(configuration, params).href;
 }
 
@@ -113,12 +115,37 @@ export async function finishLogin(session, currentUrl) {
     protocol: 'oidc',
     idToken: tokens.id_token,
     accessToken: tokens.access_token,
+    // Kept only in the server-side session (memory store) for the refresh test; never shown, exported or logged.
+    refreshToken: tokens.refresh_token || null,
     refreshTokenIssued: Boolean(tokens.refresh_token),
     grantedScope: tokens.scope || null,
     expiresIn: tokens.expires_in ?? null,
     idClaims,
     userinfo,
     userinfoError,
+    stepUp: Boolean(pending.stepUp),
+  };
+}
+
+// Refresh test (W8 token lifetimes, revocation): redeems the stored refresh token once and reports what changed.
+// A refresh that fails with invalid_grant after the admin revoked sessions is the expected result of the revocation test.
+export async function refresh(user) {
+  if (!user?.refreshToken) throw new Error('No refresh token in this session (request offline_access, and allow refresh tokens on the app).');
+  const tokens = await client.refreshTokenGrant(configuration, user.refreshToken);
+  let idClaims = null;
+  try {
+    idClaims = tokens.id_token ? tokens.claims() : null; // openid-client validates a returned ID token (iss, aud, sub unchanged)
+  } catch {
+    idClaims = null;
+  }
+  return {
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token || user.refreshToken, // no new refresh token = the old one stays valid (no rotation)
+    rotated: Boolean(tokens.refresh_token && tokens.refresh_token !== user.refreshToken),
+    idToken: tokens.id_token || null,
+    idClaims,
+    grantedScope: tokens.scope || null,
+    expiresIn: tokens.expires_in ?? null,
   };
 }
 

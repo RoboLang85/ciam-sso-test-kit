@@ -104,6 +104,19 @@ const decodeOrNull = (jwt) => {
     return null;
   }
 };
+const lifetime = (claims) => (claims && typeof claims.exp === 'number' && typeof claims.iat === 'number' ? claims.exp - claims.iat : null);
+// Step-up check: the expected value may sit in the ID token or the access token, as a string,
+// a space-separated list, or an array (Entra acrs, amr).
+const stepUpResult = ({ claim, value }, idClaims, accessClaims) => {
+  for (const [source, claims] of [['ID token', idClaims], ['access token', accessClaims]]) {
+    const found = claims?.[claim];
+    if (found === undefined) continue;
+    const list = Array.isArray(found) ? found.map(String) : String(found).split(' ');
+    if (list.includes(value)) return { passed: true, claim, expected: value, found, source };
+    return { passed: false, claim, expected: value, found, source };
+  }
+  return { passed: false, claim, expected: value, found: null, source: null };
+};
 const fail = (res, message, extra = {}) => {
   const ref = randomUUID();
   log('auth.error', { ref, message, ...extra });
@@ -125,8 +138,10 @@ app.get('/healthz', (req, res) => res.json({ status: 'ok', oidc: Boolean(oidc), 
 if (oidc) {
   app.get('/oidc/login', async (req, res, next) => {
     try {
-      const url = await oidc.startLogin(req.session, { forceReauth: req.query.reauth === '1' });
-      log('oidc.login.start', { forceReauth: req.query.reauth === '1' });
+      const forceReauth = req.query.reauth === '1';
+      const stepUp = req.query.stepup === '1' && Object.keys(config.oidc.stepUpAuthParams).length > 0;
+      const url = await oidc.startLogin(req.session, { forceReauth, stepUp });
+      log('oidc.login.start', { forceReauth, stepUp, stepUpParams: stepUp ? Object.keys(config.oidc.stepUpAuthParams) : undefined });
       res.redirect(303, url);
     } catch (e) {
       next(e);
@@ -143,12 +158,55 @@ if (oidc) {
       const currentUrl = new URL(req.originalUrl, appCfg.baseUrl);
       const result = await oidc.finishLogin(req.session, currentUrl);
       await regenerate(req); // new session ID after sign-in (session fixation)
-      req.session.user = { ...result, accessTokenClaims: decodeOrNull(result.accessToken), signedInAt: Date.now() };
-      log('oidc.login.success', { iss: result.idClaims.iss, sub: result.idClaims.sub, aud: result.idClaims.aud, acr: result.idClaims.acr, amr: result.idClaims.amr });
+      const accessTokenClaims = decodeOrNull(result.accessToken);
+      req.session.user = { ...result, accessTokenClaims, signedInAt: Date.now(), refreshes: [] };
+      log('oidc.login.success', { iss: result.idClaims.iss, sub: result.idClaims.sub, aud: result.idClaims.aud, acr: result.idClaims.acr, acrs: result.idClaims.acrs ?? accessTokenClaims?.acrs, amr: result.idClaims.amr, stepUp: result.stepUp });
+      if (result.stepUp && config.oidc.stepUpExpect) {
+        const r = stepUpResult(config.oidc.stepUpExpect, result.idClaims, accessTokenClaims);
+        req.session.user.stepUpResult = r;
+        log('oidc.stepup.result', { passed: r.passed, claim: r.claim, expected: r.expected, found: r.found, source: r.source });
+        req.session.flash = { kind: r.passed ? 'ok' : 'bad', text: `Step-up ${r.passed ? 'PASSED' : 'FAILED'}: expected ${r.claim} = ${r.expected}; ${r.source ? `${r.source} has ${JSON.stringify(r.found)}` : 'claim not in the ID token or access token'}.` };
+      }
       res.redirect(303, '/');
     } catch (e) {
       fail(res, e.message, { protocol: 'oidc', code: e.code });
     }
+  });
+
+  // Refresh test: one refresh_token grant, CSRF-protected; reports lifetime and rotation, never the tokens.
+  app.post('/oidc/refresh', form, requireCsrf, async (req, res) => {
+    const user = req.session.user;
+    if (user?.protocol !== 'oidc') return res.redirect(303, '/');
+    try {
+      const r = await oidc.refresh(user);
+      const accessTokenClaims = decodeOrNull(r.accessToken);
+      const entry = {
+        at: new Date().toISOString(),
+        ok: true,
+        expires_in: r.expiresIn,
+        access_token_lifetime_s: lifetime(accessTokenClaims),
+        refresh_token_rotated: r.rotated,
+        new_id_token: Boolean(r.idToken),
+        sub_unchanged: r.idClaims ? r.idClaims.sub === user.idClaims.sub : null,
+      };
+      Object.assign(user, {
+        accessToken: r.accessToken,
+        accessTokenClaims,
+        refreshToken: r.refreshToken,
+        expiresIn: r.expiresIn,
+        grantedScope: r.grantedScope || user.grantedScope,
+        ...(r.idToken && r.idClaims ? { idToken: r.idToken, idClaims: r.idClaims } : {}),
+      });
+      user.refreshes = [...(user.refreshes || []), entry].slice(-10);
+      log('oidc.refresh', { ok: true, expires_in: entry.expires_in, rotated: entry.refresh_token_rotated, new_id_token: entry.new_id_token });
+      req.session.flash = { kind: 'ok', text: `Refresh succeeded: new access token valid ${entry.expires_in ?? '?'} s; refresh token ${entry.refresh_token_rotated ? 'rotated' : 'not rotated'}.` };
+    } catch (e) {
+      const msg = e.code ? `${e.code}: ${e.error ? `${e.error} ${e.error_description || ''}`.trim() : e.message}` : e.message;
+      user.refreshes = [...(user.refreshes || []), { at: new Date().toISOString(), ok: false, error: msg }].slice(-10);
+      log('oidc.refresh', { ok: false, message: msg });
+      req.session.flash = { kind: 'warn', text: `Refresh failed: ${msg}. Expected after the admin revokes sessions or the refresh token expires.` };
+    }
+    res.redirect(303, '/');
   });
 }
 

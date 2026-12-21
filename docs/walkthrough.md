@@ -70,7 +70,7 @@ Neither tenant ever connects to the laptop: sign-in travels as browser redirects
 | In-memory sessions and request-ID cache | \[Certain / Low Risk\] | One instance only; restart clears state |
 | Container image not built in this environment | \[Likely / Low Risk\] | First `docker build` on a workstation; pin the base image by digest |
 | Bundled node.exe runs from a user-writable folder (C:\\sso) on a managed laptop | \[Likely / Moderate Risk\] | Signed by OpenJS Foundation and verified before packaging. If AppLocker, WDAC or EDR blocks it, install node-v26.15.0-x64.msi through the software catalog; the launchers then use the installed Node |
-| Windows launchers (.cmd) proven on GitHub-hosted Windows runners, not yet on the managed test laptop | \[Likely / Low Risk\] | CI runs all 142 checks through run-tests.cmd on Windows and Linux, Node 22 and 26. Run run-tests.cmd first on the laptop; if a launcher misbehaves, call tools\\node\\node.exe with the script directly |
+| Windows launchers (.cmd) proven on GitHub-hosted Windows runners, not yet on the managed test laptop | \[Likely / Low Risk\] | CI runs all 163 checks through run-tests.cmd on Windows and Linux, Node 22 and 26. Run run-tests.cmd first on the laptop; if a launcher misbehaves, call tools\\node\\node.exe with the script directly |
 
 Compliance: the app holds no customer information, so the FTC Safeguards Rule does not reach it while only synthetic users exist. Keep the code in a repository with change review (SOC 2 CC8.1). Store exported claims and logs under `evidence/` in the evidence store as parity evidence (SOC 2 CC7.2).
 
@@ -88,12 +88,13 @@ Build once, prove it against the bundled mock identity providers, then point eac
 ### Steps
 
 1. Extract `sso-test-app-windows.zip` to a short path such as `C:\sso` and open PowerShell in `C:\sso\sso-test-app`.
-2. Self-test without a tenant: `.\run-tests.cmd`. Expect `SELF-TEST PASSED` (142 checks in 7 suites).
+2. Self-test without a tenant: `.\run-tests.cmd`. Expect `SELF-TEST PASSED` (163 checks in 8 suites).
 3. Create the env files, unless the setup scripts will write them: `Copy-Item .env.entra.example .env.entra` and `Copy-Item .env.okta.example .env.okta`. Edit with `notepad .env.entra`.
 4. In each file set `SESSION_SECRET` to the output of `.\new-secret.cmd` (a different value per copy).
 5. Register the app with the setup scripts (next section), or by hand with walkthroughs A1–B2.
 6. Start each copy in its own PowerShell window: `.\start-entra.cmd` (http://localhost:3000) and `.\start-okta.cmd` (http://localhost:3001). Stop with Ctrl+C, then Y.
 7. Open the copy in a browser. The **Registration values for this copy** box lists every URL to register at the IdP.
+8. Before the first browser sign-in, and whenever one fails, run `.\check-idp.cmd .env.entra --probe` (or `.env.okta`). It checks the values for common copy mistakes (workforce or `-admin` host, issuer host, Secret ID pasted instead of the Value), fetches discovery and JWKS, and with `--probe` sends one authorization request and one token request with a fake code. The IdP's answers show whether the client ID, redirect URI and client credential are accepted. No sign-in happens, no token is issued and no secret is printed.
 
 The app refuses to start on a bad setting (missing secret, issuer mismatch, http on a non-localhost URL) and prints why. The launcher also refuses an env file saved as UTF-16 or as UTF-8 with BOM, which would make Node drop settings silently; Notepad's default "UTF-8" is correct.
 
@@ -519,7 +520,7 @@ The same code runs twice from one folder; only the env file differs. Each copy k
 
 ## Validation test script and evidence capture
 
-Run the twelve tests below on both copies with the same synthetic personas (runbook parity test, section 1). A test passes when the expected result appears and the evidence is filed.
+Run the thirteen tests below on both copies with the same synthetic personas (runbook parity test, section 1). A test passes when the expected result appears and the evidence is filed.
 
 | # | Test | Expected result | Evidence | Entra | Okta |
 | --- | --- | --- | --- | --- | --- |
@@ -528,13 +529,14 @@ Run the twelve tests below on both copies with the same synthetic personas (runb
 | V03 | Claim parity, ID token | Same values for email, names, `clientOrgId` (Entra `extn.clientOrgId`) | `claim-diff.cmd` output | Not run | Not run |
 | V04 | API check, access token | PASS; Entra `aud` = API GUID, `scp` string; Okta `aud` = `api://default`, `scp` array | Screenshot + `access_token.json` | Not run | Not run |
 | V05 | Force re-authentication | Credentials asked again; `auth_time` moves forward | Two `id_token.json` files | Not run | Not run |
-| V06 | Step-up (`acr_values` / authentication context) | Stronger factor asked; `acr` or `amr` changes | `id_token.json` | Not run | Not run |
+| V06 | Step-up (`OIDC_STEPUP_AUTH_PARAMS`: Okta `acr_values`, Entra authentication context) | Stronger factor asked; **Step-up PASSED** for `OIDC_STEPUP_EXPECT` (Okta `acr`, Entra `acrs`) | Step-up result table + `id_token.json` / `access_token.json` | Not run | Not run |
 | V07 | OIDC sign-out | Back on the app signed out; next sign-in asks for credentials | App log `logout` line | Not run | Not run |
 | V08 | SAML sign-in | Signed assertion accepted; persistent Name ID = immutable user ID | `saml.json` | Not run | Not run |
 | V09 | SAML attribute parity | Same attribute names and values on both copies | `claim-diff.cmd` output | Not run | Not run |
 | V10 | Wrong IdP certificate in `SAML_IDP_CERT_FILE` | Sign-in rejected with a signature error | Error page reference + log | Not run | Not run |
 | V11 | Disabled or blocked persona | IdP refuses; app shows the IdP error (AADSTS code or Okta message) | Error page + IdP log | Not run | Not run |
 | V12 | `private_key_jwt` client authentication | Sign-in succeeds with no client secret configured | App log `oidc.login.success` | Not run | Not run |
+| V13 | Refresh and revocation (W8) | **Refresh tokens** succeeds; access token lifetime matches the token lifetime policy (30 min); rotation recorded. After the admin revokes the user's sessions, the next refresh fails with `invalid_grant` | Refresh history table + app log `oidc.refresh` lines | Not run | Not run |
 
 ### Capturing evidence
 
@@ -552,6 +554,7 @@ Most failures are a value copied into the wrong place. The app's error page show
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
+| Any sign-in failure | A copied value is wrong | `.\check-idp.cmd <env file> --probe` names the failing value (redirect URI, client ID, secret, issuer) |
 | App exits: "Issuer mismatch" | `OIDC_ISSUER` differs from `issuer` in the discovery document | Open the discovery URL, copy `issuer` exactly (Entra: tenant-ID host, not the subdomain) |
 | "CSRF check failed" | Page loaded before an app restart | Reload the page |
 | "No sign-in in progress" | Sign-in started in another tab, took over 10 minutes, or the app restarted | Start again from the app |

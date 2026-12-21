@@ -78,6 +78,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "check-env.js accepted a UTF-16 env file" }
           & .\setup-jit.cmd --help | Out-Null
           & .\planner-import.cmd --help | Out-Null
+          & .\check-idp.cmd --help | Out-Null
           Write-Host "Launcher smoke checks passed"
           exit 0   # the UTF-16 check above leaves a non-zero $LASTEXITCODE on purpose
 
@@ -98,6 +99,7 @@ jobs:
           npm run test:jit
           npm run test:jit-setup
           npm run test:planner
+          npm run test:check-idp
 
   container:
     name: Docker image (build + smoke)

@@ -32,7 +32,9 @@
     "test:jit-setup": "node devtools/jit-setup-test.js",
     "setup:jit": "node setup/jit-setup.js",
     "test:planner": "node devtools/planner-test.js",
-    "planner-import": "node tools/planner-import.js"
+    "planner-import": "node tools/planner-import.js",
+    "test:check-idp": "node devtools/check-idp-test.js",
+    "check-idp": "node tools/check-idp.js"
   },
   "dependencies": {
     "@node-saml/node-saml": "5.2.0",

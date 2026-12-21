@@ -19,7 +19,9 @@ set "JIT=%errorlevel%"
 set "JITSETUP=%errorlevel%"
 "%NODE%" devtools\planner-test.js
 set "PLANNER=%errorlevel%"
-if not "%E2E%%SETUP%%TOOLS%%USERS%%JIT%%JITSETUP%%PLANNER%"=="0000000" (
+"%NODE%" devtools\check-idp-test.js
+set "CHECKIDP=%errorlevel%"
+if not "%E2E%%SETUP%%TOOLS%%USERS%%JIT%%JITSETUP%%PLANNER%%CHECKIDP%"=="00000000" (
   echo.
   echo SELF-TEST FAILED. Check that ports 3000-3002 and 4000-4800 are free, then see Troubleshooting.
   exit /b 1

@@ -109,6 +109,9 @@ const oidcEnv = {
   OIDC_SCOPES: 'openid profile email offline_access app.read',
   API_AUDIENCE: 'api://sso-test-api',
   API_REQUIRED_SCOPE: 'app.read',
+  // V06: the mock IdP issues no acr, so this expectation must be reported as FAILED (fail-closed reporting).
+  OIDC_STEPUP_AUTH_PARAMS: '{"acr_values":"urn:mock:loa:2fa"}',
+  OIDC_STEPUP_EXPECT: 'acr=urn:mock:loa:2fa',
 };
 
 try {
@@ -138,6 +141,15 @@ try {
   check('OIDC: PKCE + state + nonce used (no error page)', !page.text.includes('Sign-in error'));
   const exp = await b.go('http://localhost:3000/export/id_token.json');
   check('OIDC: ID token claims export is JSON with sub', exp.status === 200 && JSON.parse(exp.text).sub === 'pat.test01', exp.text.slice(0, 200));
+  // ---- Refresh test (W8 lifetimes, rotation) ----
+  page = await b.go('http://localhost:3000/');
+  check('OIDC: token lifetimes shown (access and ID token)', /access_token_lifetime_s<\/th><td>3600/.test(page.text) && /id_token_lifetime_s<\/th><td>3600/.test(page.text), page.text.match(/access_token_lifetime_s[^\n]{0,60}/)?.[0]);
+  const noCsrfRefresh = await b.go('http://localhost:3000/oidc/refresh', { method: 'POST', body: 'csrf=wrong' });
+  check('Refresh without CSRF token is refused (403)', noCsrfRefresh.status === 403);
+  let ref = await b.go('http://localhost:3000/oidc/refresh', { method: 'POST', body: new URLSearchParams({ csrf: csrfOf(page) }).toString() });
+  check('OIDC: refresh_token grant succeeds and reports rotation', /Refresh succeeded: new access token valid 3600 s; refresh token rotated/.test(ref.text), ref.text.match(/flash [a-z]+">([^<]*)/)?.[1]);
+  ref = await b.go('http://localhost:3000/oidc/refresh', { method: 'POST', body: new URLSearchParams({ csrf: csrfOf(ref) }).toString() });
+  check('OIDC: second refresh uses the rotated token; history recorded', ref.text.includes('Refresh succeeded') && (ref.text.match(/<td class="ok">OK<\/td>/g) || []).length === 2, ref.text.match(/flash [a-z]+">([^<]*)/)?.[1]);
   page = await b.go('http://localhost:3000/');
   const apiPage = await b.go('http://localhost:3000/api/check', { method: 'POST', body: new URLSearchParams({ csrf: csrfOf(page) }).toString() });
   check('API: access token validated (signature, iss, aud, scope)', apiPage.text.includes('API check passed'), apiPage.text.match(/API check[^<]*/)?.[0]);
@@ -149,6 +161,17 @@ try {
   if (/<form/.test(out.text)) out = await b.submit(out, { logout: 'yes' });
   page = await b.go('http://localhost:3000/');
   check('OIDC: back on the app signed out', page.text.includes('Sign in with OIDC'));
+
+  // ---- V06 step-up: parameters sent, expectation checked ----
+  const st = new Browser();
+  const stepLoc = (await fetch('http://localhost:3000/oidc/login?stepup=1', { redirect: 'manual' })).headers.get('location') || '';
+  check('Step-up: OIDC_STEPUP_AUTH_PARAMS sent on the authorization request', new URL(stepLoc).searchParams.get('acr_values') === 'urn:mock:loa:2fa', stepLoc.slice(0, 200));
+  const plainLoc = (await fetch('http://localhost:3000/oidc/login', { redirect: 'manual' })).headers.get('location') || '';
+  check('Step-up: parameters not sent on a normal sign-in', !new URL(plainLoc).searchParams.has('acr_values'));
+  page = await st.go('http://localhost:3000/oidc/login?stepup=1');
+  page = await st.submit(page, { login: 'pat.test03', password: 'anything' });
+  if (/interaction/.test(page.url) && /<form/.test(page.text)) page = await st.submit(page);
+  check('Step-up: missing acr reported as FAILED, not passed', page.text.includes('Step-up FAILED: expected acr = urn:mock:loa:2fa') && page.text.includes('Signed in with OIDC'), page.text.match(/flash [a-z]+">([^<]*)/)?.[1]);
 
   // ---- OIDC negative: forged state ----
   const b2 = new Browser();
@@ -198,6 +221,7 @@ try {
     OIDC_PRIVATE_KEY_FILE: `${keys}/client-assertion.key`,
     OIDC_CERT_FILE: `${keys}/client-assertion.crt`,
     OIDC_KEY_ID: 'mock-client-key',
+    OIDC_STEPUP_EXPECT: 'clientOrgId=ACME-001', // expectation the mock can meet: proves the PASS path
   });
   await sleep(300);
   await waitFor('http://localhost:3000/healthz');
@@ -206,6 +230,22 @@ try {
   page = await k.submit(page, { login: 'pat.test02', password: 'anything' });
   if (/interaction/.test(page.url) && /<form/.test(page.text)) page = await k.submit(page);
   check('OIDC private_key_jwt: signed in (client assertion accepted)', page.text.includes('Signed in with OIDC'), page.text.match(/flash bad">([^<]*)/)?.[1]);
+  page = await k.go('http://localhost:3000/oidc/login?stepup=1');
+  if (/interaction/.test(page.url) && /<form/.test(page.text)) page = await k.submit(page, { login: 'pat.test02', password: 'anything' });
+  if (/interaction/.test(page.url) && /<form/.test(page.text)) page = await k.submit(page);
+  check('Step-up: expectation met is reported as PASSED', page.text.includes('Step-up PASSED: expected clientOrgId = ACME-001'), page.text.match(/flash [a-z]+">([^<]*)/)?.[1]);
+
+  // ---- OIDC public client (OIDC_CLIENT_AUTH=none: mobile/desktop app emulation) ----
+  procs.at(-1).kill();
+  await sleep(500);
+  start('app-public', 'src/server.js', { ...oidcEnv, OIDC_CLIENT_ID: 'sso-test-public', OIDC_CLIENT_SECRET: '', OIDC_CLIENT_AUTH: 'none' });
+  await sleep(300);
+  await waitFor('http://localhost:3000/healthz');
+  const pub = new Browser();
+  page = await pub.go('http://localhost:3000/oidc/login');
+  page = await pub.submit(page, { login: 'pat.test04', password: 'anything' });
+  if (/interaction/.test(page.url) && /<form/.test(page.text)) page = await pub.submit(page);
+  check('OIDC public client: signed in with PKCE only (no client credential)', page.text.includes('Signed in with OIDC') && page.text.includes('<code>none</code>'), page.text.match(/flash bad">([^<]*)/)?.[1]);
 
   // ---- Logs never contain tokens ----
   const allLogs = procs.slice(2).map((p) => p.logs.join('')).join('');

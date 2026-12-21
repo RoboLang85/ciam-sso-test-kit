@@ -18,3 +18,4 @@ code, pre { font: 12.5px/1.45 ui-monospace, Consolas, monospace; } pre { white-s
 .flash.ok { border-color: var(--ok); } .flash.bad { border-color: var(--bad); } .flash.warn { border-color: var(--warn); }
 .checks { list-style: none; padding: 0; font-size: 13px; } .checks .ok { color: var(--ok); } .checks .bad { color: var(--bad); }
 footer { margin-top: 24px; }
+td.ok { color: var(--ok); } td.bad { color: var(--bad); }

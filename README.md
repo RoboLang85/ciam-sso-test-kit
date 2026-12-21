@@ -49,7 +49,9 @@ A small Node.js app that signs in with **OIDC** (authorization code + PKCE) and 
 | Area | How |
 |---|---|
 | OIDC sign-in | Code flow + PKCE S256, state, nonce; ID token signature, `iss` (pinned), `aud`, `exp` |
-| Re-authentication / step-up | `prompt=login` + `max_age=0`; extra parameters through `OIDC_EXTRA_AUTH_PARAMS` (`acr_values`, `claims`) |
+| Re-authentication / step-up | `prompt=login` + `max_age=0`; step-up button sends `OIDC_STEPUP_AUTH_PARAMS` (Okta `acr_values`, Entra authentication context `claims`) and checks the result against `OIDC_STEPUP_EXPECT` (PASS/FAIL) |
+| Refresh and token lifetime | **Refresh tokens** runs one `refresh_token` grant: new lifetime, rotation, failure after revocation; access and ID token lifetimes shown (refresh token never shown or logged) |
+| Client types | Confidential (`client_secret_basic`, `client_secret_post`, `private_key_jwt`) and public (`none`: PKCE only, as a mobile or desktop app) |
 | OIDC sign-out | RP-initiated logout (`end_session_endpoint`, `id_token_hint`, `post_logout_redirect_uri`) |
 | Access token | Optional resource-server check: JWKS signature, `iss`, `aud`, expiry, required scope/role (`scp`, `scope` or `roles`) |
 | SAML sign-in | Assertion signature (required), issuer, audience, timestamps, `InResponseTo` (replay and unsolicited responses rejected) |
@@ -81,6 +83,7 @@ The home page lists the redirect URI, post-logout URI, SAML ACS URL and SP entit
 | `make-cert.cmd <name>` | RSA key + self-signed certificate in `certs\` |
 | `new-secret.cmd` | Random `SESSION_SECRET` |
 | `claim-diff.cmd <okta.json> <entra.json> <map.json>` | Okta vs Entra claim comparison |
+| `check-idp.cmd <env file> [--probe]` | Pre-flight for one copy: copy mistakes, discovery, JWKS; `--probe` tests client ID, redirect URI and credential with no sign-in |
 | `okta-export.cmd --org-url <url>` | Read-only Okta baseline export (runbook Step 0); secret fields redacted |
 | `schema-to-attributes.cmd <user-schema.ndjson> [out]` | Runbook W1: Okta schema -> Entra custom attribute bodies |
 | `range-to-cidr.cmd <network-zones.ndjson> [out]` | Runbook W5: Okta zones -> Entra IP named locations |

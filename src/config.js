@@ -75,6 +75,8 @@ if (env.OIDC_DISCOVERY_URL) {
     keyId: env.OIDC_KEY_ID,
     scopes: env.OIDC_SCOPES || 'openid profile email offline_access',
     extraAuthParams: {},
+    stepUpAuthParams: {},
+    stepUpExpect: null,
     redirectUri: new URL(env.OIDC_REDIRECT_PATH || '/oidc/callback', app.baseUrl).href,
     postLogoutRedirectUri: new URL(env.OIDC_POST_LOGOUT_PATH || '/', app.baseUrl).href,
   };
@@ -82,20 +84,35 @@ if (env.OIDC_DISCOVERY_URL) {
     errors.push('OIDC_CLIENT_AUTH must be client_secret_basic, client_secret_post, private_key_jwt or none');
   }
   if (auth.startsWith('client_secret') && !oidc.clientSecret) errors.push('OIDC_CLIENT_SECRET is required for ' + auth);
+  if (auth === 'none') warnings.push('OIDC_CLIENT_AUTH=none: public client (PKCE only, no client credential), the way a mobile or desktop app signs in. Register it as a public client.');
   if (auth === 'private_key_jwt' && !oidc.privateKeyPem) errors.push('OIDC_PRIVATE_KEY_FILE is required for private_key_jwt');
   if (!oidc.scopes.split(/\s+/).includes('openid')) errors.push('OIDC_SCOPES must include openid');
-  if (env.OIDC_EXTRA_AUTH_PARAMS) {
+  // The app sets these itself; letting config override them would weaken state/nonce/PKCE protection.
+  const reserved = ['state', 'nonce', 'code_challenge', 'code_challenge_method', 'redirect_uri', 'client_id', 'response_type'];
+  const authParams = (name, target) => {
+    if (!env[name]) return;
+    let extra;
     try {
-      const extra = JSON.parse(env.OIDC_EXTRA_AUTH_PARAMS);
-      // The app sets these itself; letting config override them would weaken state/nonce/PKCE protection.
-      const reserved = ['state', 'nonce', 'code_challenge', 'code_challenge_method', 'redirect_uri', 'client_id', 'response_type'];
-      for (const [k, v] of Object.entries(extra)) {
-        if (reserved.includes(k)) errors.push(`OIDC_EXTRA_AUTH_PARAMS may not set ${k}`);
-        else oidc.extraAuthParams[k] = typeof v === 'string' ? v : JSON.stringify(v);
-      }
+      extra = JSON.parse(env[name]);
     } catch {
-      errors.push('OIDC_EXTRA_AUTH_PARAMS must be a JSON object');
+      errors.push(`${name} must be a JSON object`);
+      return;
     }
+    if (!extra || typeof extra !== 'object' || Array.isArray(extra)) return errors.push(`${name} must be a JSON object`);
+    for (const [k, v] of Object.entries(extra)) {
+      if (reserved.includes(k)) errors.push(`${name} may not set ${k}`);
+      else target[k] = typeof v === 'string' ? v : JSON.stringify(v);
+    }
+  };
+  authParams('OIDC_EXTRA_AUTH_PARAMS', oidc.extraAuthParams);
+  // V06 step-up: sent only by the "Step up" button. Okta: {"acr_values":"urn:okta:loa:2fa:any"}.
+  // Entra authentication context: {"claims":{"access_token":{"acrs":{"essential":true,"value":"c1"}}}}.
+  authParams('OIDC_STEPUP_AUTH_PARAMS', oidc.stepUpAuthParams);
+  if (env.OIDC_STEPUP_EXPECT) {
+    const m = env.OIDC_STEPUP_EXPECT.match(/^\s*([A-Za-z0-9_.:-]+)\s*=\s*(.+?)\s*$/);
+    if (!m) errors.push('OIDC_STEPUP_EXPECT must look like claim=value, e.g. acr=urn:okta:loa:2fa:any or acrs=c1');
+    else oidc.stepUpExpect = { claim: m[1], value: m[2] };
+    if (!env.OIDC_STEPUP_AUTH_PARAMS) warnings.push('OIDC_STEPUP_EXPECT is set without OIDC_STEPUP_AUTH_PARAMS: the step-up request asks for nothing extra.');
   }
   for (const [name, value] of [['OIDC_DISCOVERY_URL', oidc.discoveryUrl], ['OIDC_ISSUER', oidc.issuer]]) {
     try {
