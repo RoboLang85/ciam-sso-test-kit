@@ -24,7 +24,7 @@ Create the external tenants from the workforce tenant (Entra ID > Overview > Man
 
 ### Tools
 
-- **Okta export:** `okta-export.cmd` in the SSO test app package (Windows; Node.js bundled, nothing to install), or the Okta Terraform provider if you want the export as HCL. The runbook's other helpers ship in the same package: `schema-to-attributes.cmd` (W1), `range-to-cidr.cmd` (W5), `gen-synthetic-users.cmd` and `load-users.cmd` (W13), `claim-diff.cmd` (parity test).
+- **Okta export:** `okta-export.cmd` in the SSO test app package (Windows; Node.js bundled, nothing to install), or the Okta Terraform provider if you want the export as HCL. The runbook's other helpers ship in the same package: `schema-to-attributes.cmd` (W1), `range-to-cidr.cmd` (W5), `gen-synthetic-users.cmd` and `load-users.cmd` (W13), `claim-diff.cmd` (parity test), and `check-idp.cmd`, which checks each test-app copy's settings against its tenant before a sign-in (`--probe` tests the client ID, redirect URI and credential).
 - **Entra build:** Microsoft Graph PowerShell SDK (`Microsoft.Graph`, `Microsoft.Graph.Beta` for preview objects) or REST via `Invoke-MgGraphRequest`; Terraform `azuread` for app registrations and groups. User flows, custom authentication extensions and identity providers are most reliable through Graph calls. \[Likely / Moderate Risk\]
 - **Evidence:** An access-controlled evidence store with folders `01-okta-export/<yyyymmdd>`, `02-mapping`, `03-entra-config` (scripts and JSON bodies), `04-evidence` (screenshots, decoded tokens, test results).
 
