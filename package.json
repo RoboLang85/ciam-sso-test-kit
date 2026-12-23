@@ -45,7 +45,7 @@
     "openid-client": "6.9.1"
   },
   "devDependencies": {
-    "oidc-provider": "9.16.1",
+    "oidc-provider": "9.16.2",
     "samlify": "2.15.1"
   },
   "license": "MIT"
